@@ -61,6 +61,9 @@ class BrowserListingImport(PropertyCreate):
     zillow_url: str
     photos: list[HttpUrl] = Field(default_factory=list, max_length=20)
     home_status: str | None = None
+    zestimate: int | None = None
+    rent_zestimate: int | None = None
+    days_on_market: int | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
 
