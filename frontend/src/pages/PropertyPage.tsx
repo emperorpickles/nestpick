@@ -192,6 +192,16 @@ export default function PropertyPage() {
         {/* Right: Neighborhood */}
         <div className="space-y-4">
           <Section title="Neighborhood">
+            {p.parcel_id && (
+              <a
+                href={`https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(p.parcel_id)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="-mt-2 mb-4 text-blue-600 hover:underline flex items-center gap-1 text-sm"
+              >
+                View parcel {p.parcel_id} in county records (POLARIS) <ExternalLink size={13} />
+              </a>
+            )}
             <NeighborhoodDashboard propertyId={p.id} schools={p.schools} />
           </Section>
         </div>
