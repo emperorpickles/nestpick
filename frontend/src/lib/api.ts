@@ -59,3 +59,9 @@ export const ratingsApi = {
 export const healthApi = {
   check: () => api.get("/health").then((r) => r.data),
 };
+
+export interface MortgageRates { as_of: string; rate_30: number; rate_15: number | null; source: string }
+
+export const ratesApi = {
+  current: () => api.get<MortgageRates>("/mortgage-rates").then((r) => r.data),
+};

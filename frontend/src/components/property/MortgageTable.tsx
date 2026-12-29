@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { fmt$ } from "@/lib/utils";
+import { fmt$, fmtDate } from "@/lib/utils";
+import { marketRateFor, useMortgageRates } from "@/hooks/useMortgageRates";
 
 export function monthlyPayment(price: number, rate: number, down: number, years: number) {
   const loan = price * (1 - down / 100);
@@ -9,8 +10,12 @@ export function monthlyPayment(price: number, rate: number, down: number, years:
 interface Props { listPrice: number; offerPrice?: number | null; annualTax?: number | null; hoaFee?: number | null }
 export default function MortgageTable({ listPrice, offerPrice, annualTax, hoaFee }: Props) {
   const [down, setDown] = useState(20);
-  const [rate, setRate] = useState(6);
+  const [rateInput, setRate] = useState<number | null>(null);
   const [years, setYears] = useState(30);
+  const { data: market, isLoading: marketLoading } = useMortgageRates();
+  const marketRate = marketRateFor(market, years);
+  // Follow the market average for the chosen term until the rate is edited by hand.
+  const rate = rateInput ?? marketRate ?? 6;
   const [taxInput, setTax] = useState<number | null>(null);
   const [insurance, setInsurance] = useState(0);
   const [hoaInput, setHoa] = useState<number | null>(null);
@@ -39,6 +44,9 @@ export default function MortgageTable({ listPrice, offerPrice, annualTax, hoaFee
       </label>)}
       <label className="text-xs text-gray-500">Loan term<select value={years} onChange={(e) => setYears(Number(e.target.value))} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-800">{[15, 20, 30].map((n) => <option key={n} value={n}>{n} years</option>)}</select></label>
     </div>
+    <p className="text-xs text-gray-500">{marketRate != null && market
+      ? <>Market average for a {years}-year fixed: <span className="font-medium text-gray-700">{marketRate}%</span> ({market.source}{years === 20 ? ", midpoint of 15 and 30-year" : ""}, week of {fmtDate(`${market.as_of}T00:00`)}).{rateInput != null && rateInput !== marketRate && <> <button type="button" onClick={() => setRate(null)} className="text-blue-600 hover:underline">Use market rate</button></>}</>
+      : marketLoading ? "Loading the current market rate…" : "Couldn't load the current market average, so the rate starts at 6%."}</p>
     <div className="rounded-lg bg-blue-50 p-4">
       <p className="text-xs text-blue-700">Estimated monthly total · {price === offerPrice ? "saved offer" : "list price"}</p>
       <p className="text-2xl font-bold text-blue-800">{fmt$(total(price, rate))}<span className="text-sm font-normal">/mo</span></p>
