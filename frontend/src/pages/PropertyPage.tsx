@@ -7,6 +7,7 @@ import NeighborhoodDashboard from "@/components/neighborhood/NeighborhoodDashboa
 import PriceHistoryChart from "@/components/property/PriceHistoryChart";
 import MortgageTable from "@/components/property/MortgageTable";
 import RatingTables from "@/components/property/RatingTables";
+import PhotoViewer from "@/components/property/PhotoViewer";
 import { fmt$, fmtNum, fmtStatus, fmtPropertyType } from "@/lib/utils";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 
@@ -36,6 +37,8 @@ export default function PropertyPage() {
   // Offer price input state — initialised from saved value once property loads
   const [offerInput, setOfferInput] = useState<string>("");
   const [offerSaving, setOfferSaving] = useState(false);
+  // Index of the photo open in the full-screen viewer (null = closed)
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   // Sync input when property first loads (or changes)
   const savedOffer = p?.offer_price;
@@ -92,9 +95,30 @@ export default function PropertyPage() {
       {photos.length > 0 && (
         <div className="flex gap-2 overflow-x-auto mb-4 pb-1">
           {photos.slice(0, 8).map((url, i) => (
-            <img key={i} src={url} alt="" className="h-40 w-60 object-cover rounded-lg shrink-0" />
+            <button
+              key={i}
+              type="button"
+              onClick={() => setViewerIndex(i)}
+              className="relative shrink-0 rounded-lg overflow-hidden cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              aria-label={`View photo ${i + 1} full screen`}
+            >
+              <img src={url} alt="" className="h-40 w-60 object-cover hover:opacity-90 transition-opacity" />
+              {i === 7 && photos.length > 8 && (
+                <span className="absolute inset-0 bg-black/50 flex items-center justify-center text-white font-semibold text-lg">
+                  +{photos.length - 8} more
+                </span>
+              )}
+            </button>
           ))}
         </div>
+      )}
+      {viewerIndex !== null && photos.length > 0 && (
+        <PhotoViewer
+          photos={photos}
+          index={viewerIndex}
+          onIndexChange={setViewerIndex}
+          onClose={() => setViewerIndex(null)}
+        />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
