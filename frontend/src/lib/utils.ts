@@ -68,3 +68,13 @@ export function floodZoneLabel(zone: string | null, sfha: boolean | null): { lab
   if (zone.startsWith("X")) return { label: `Zone X (Minimal Risk)`, color: "text-green-600" };
   return { label: `Zone ${zone}`, color: "text-yellow-600" };
 }
+
+/**
+ * Zillow photo URLs end in a size suffix (e.g. `abc123-p_e.jpg`, `abc123-cc_ft_384.webp`).
+ * Swap it for Zillow's largest standard size so photos already saved as thumbnails
+ * show full size. Non-Zillow URLs are returned unchanged.
+ */
+export function fullSizePhotoUrl(url: string): string {
+  const m = url.match(/^(https:\/\/photos\.zillowstatic\.com\/fp\/[A-Za-z0-9]+)-[A-Za-z0-9_]+\.(?:jpg|jpeg|webp|png)$/i);
+  return m ? `${m[1]}-uncropped_scaled_within_1536_1152.jpg` : url;
+}

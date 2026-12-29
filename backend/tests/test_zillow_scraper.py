@@ -44,6 +44,20 @@ class ZillowScraperTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["schools"][0]["name"], "Test School")
         self.assertEqual(result["photos_json"], "[]")
 
+    def test_photos_use_largest_source(self):
+        base = "https://photos.zillowstatic.com/fp/abc"
+        result = scraper._normalize_property({
+            "responsivePhotos": [{
+                "url": f"{base}-p_e.jpg",
+                "mixedSources": {"jpeg": [
+                    {"url": f"{base}-cc_ft_192.jpg", "width": 192},
+                    {"url": f"{base}-uncropped_scaled_within_1536_1152.jpg", "width": 1536},
+                    {"url": f"{base}-cc_ft_768.jpg", "width": 768},
+                ]},
+            }],
+        })
+        self.assertEqual(json.loads(result["photos_json"]), [f"{base}-uncropped_scaled_within_1536_1152.jpg"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { fullSizePhotoUrl } from "@/lib/utils";
 
 interface PhotoViewerProps {
   photos: string[];
@@ -13,6 +14,15 @@ export default function PhotoViewer({ photos, index, onIndexChange, onClose }: P
   const count = photos.length;
   const touchStartX = useRef<number | null>(null);
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Full-size URLs that failed to load; those fall back to the saved URL.
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  const srcFor = useCallback(
+    (url: string) => {
+      const big = fullSizePhotoUrl(url);
+      return failed.has(big) ? url : big;
+    },
+    [failed],
+  );
 
   const prev = useCallback(() => onIndexChange((index - 1 + count) % count), [index, count, onIndexChange]);
   const next = useCallback(() => onIndexChange((index + 1) % count), [index, count, onIndexChange]);
@@ -44,11 +54,11 @@ export default function PhotoViewer({ photos, index, onIndexChange, onClose }: P
   // Preload neighbours so cycling feels instant
   useEffect(() => {
     if (count < 2) return;
-    [photos[(index + 1) % count], photos[(index - 1 + count) % count]].forEach((src) => {
+    [photos[(index + 1) % count], photos[(index - 1 + count) % count]].forEach((url) => {
       const img = new Image();
-      img.src = src;
+      img.src = srcFor(url);
     });
-  }, [index, count, photos]);
+  }, [index, count, photos, srcFor]);
 
   function onTouchStart(e: React.TouchEvent) {
     touchStartX.current = e.touches[0].clientX;
@@ -96,8 +106,12 @@ export default function PhotoViewer({ photos, index, onIndexChange, onClose }: P
         onTouchEnd={onTouchEnd}
       >
         <img
-          key={photos[index]}
-          src={photos[index]}
+          key={srcFor(photos[index])}
+          src={srcFor(photos[index])}
+          onError={() => {
+            const big = fullSizePhotoUrl(photos[index]);
+            if (big !== photos[index] && !failed.has(big)) setFailed((f) => new Set(f).add(big));
+          }}
           alt={`Photo ${index + 1} of ${count}`}
           className="max-h-full max-w-full object-contain"
           onClick={(e) => e.stopPropagation()}

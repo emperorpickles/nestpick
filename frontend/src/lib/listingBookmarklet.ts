@@ -35,7 +35,9 @@ function captureListing(appOrigin: string) {
   }
   const images: string[] = [];
   for (const image of p.responsivePhotos || p.photos || []) {
-    const url = typeof image === 'string' ? image : image.url || image.mixedSources?.jpeg?.[0]?.url;
+    const jpegs = typeof image === 'string' ? [] : (image.mixedSources?.jpeg || []).filter((s: any) => s?.url);
+    const largest = jpegs.reduce((best: any, s: any) => (!best || (s.width || 0) > (best.width || 0) ? s : best), null);
+    const url = typeof image === 'string' ? image : largest?.url || image.url;
     if (url && /^https?:\/\//.test(url)) images.push(url);
   }
   if (!images.length) for (const image of document.querySelectorAll('img')) {
