@@ -275,8 +275,11 @@ def _normalize_property(raw: dict) -> dict[str, Any]:
     photos = []
     for img in g("responsivePhotos", default=[]) or g("photos", default=[]) or []:
         if isinstance(img, dict):
-            sources = (img.get("mixedSources") or {}).get("jpeg") or []
-            url = img.get("url") or (sources[0].get("url", "") if sources else "")
+            # mixedSources is ordered small -> large; prefer the widest so the
+            # full-screen viewer gets a full-size image, not a thumbnail.
+            sources = [s for s in ((img.get("mixedSources") or {}).get("jpeg") or []) if s.get("url")]
+            largest = max(sources, key=lambda s: s.get("width") or 0)["url"] if sources else ""
+            url = largest or img.get("url") or ""
             if url:
                 photos.append(url)
         elif isinstance(img, str):
