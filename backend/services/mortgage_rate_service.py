@@ -90,8 +90,8 @@ async def get_current_rates() -> dict | None:
     if _cache and time.monotonic() - _cache_at < CACHE_SECONDS:
         return _cache
 
-    headers = {"User-Agent": "Nestpick/1.0 (house hunting dashboard)"}
-    async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers=headers) as client:
+    # Keep httpx's default User-Agent: FRED drops connections with unfamiliar custom ones.
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
         data = await _fetch(client, FREDDIE_URL)
         source = "Freddie Mac PMMS"
         if data is None:
