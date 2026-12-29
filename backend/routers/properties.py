@@ -125,7 +125,6 @@ async def scrape_property(
 
     # 1. Extract address info from the URL itself (works even if Zillow blocks)
     url_address, zpid = zillow_scraper.extract_address_from_url(body.url)
-    street_number, street_name_frag = zillow_scraper.parse_street_from_url(body.url)
 
     # 0. Check if property already exists by URL or ZPID — update rather than insert
     existing_prop: Property | None = None
@@ -143,48 +142,17 @@ async def scrape_property(
     except Exception:
         logging.getLogger(__name__).exception("Zillow import failed; trying county records")
 
-    # 3. Always try POLARIS via address parsed from URL (independent of Zillow)
-    if street_number and street_name_frag:
-        try:
-            polaris_data = await polaris_service.fetch_by_address(street_number, street_name_frag)
-            polaris_ok = bool(polaris_data)
-        except Exception:
-            pass
-
-    # 4. Geocode: prefer Zillow coords, fall back to POLARIS coords, then geocoder
-    lat = zillow_data.get("lat") or polaris_data.get("lat")
-    lng = zillow_data.get("lng") or polaris_data.get("lng")
-    geo: dict = {}
-    # Build full address for Census geocoder (needs city+state for accurate results)
-    street = zillow_data.get("address") or url_address
-    city = zillow_data.get("city", "")
-    state = zillow_data.get("state", "NC")
-    zip_code = zillow_data.get("zip", "")
-    suffix = " ".join(filter(None, [city, state, zip_code]))
-    geocode_address = f"{street} {suffix}".strip() if suffix else street
-    if geocode_address:
-        geo = await geocoder.geocode(geocode_address)
-        if not lat:
-            lat = geo.get("lat")
-        if not lng:
-            lng = geo.get("lng")
-
-    # 5. If coords available and POLARIS not yet found, try spatial lookup
-    if lat and lng and not polaris_ok:
-        try:
-            polaris_data = await polaris_service.fetch_by_coords(lat, lng)
-            polaris_ok = bool(polaris_data)
-        except Exception:
-            pass
-
-    # 5b. If census_tract still missing but we have coords, use coordinate lookup (more reliable)
-    if lat and lng and not geo.get("census_tract"):
-        try:
-            coords_geo = await geocoder.census_tract_from_coords(lat, lng)
-            if coords_geo.get("census_tract"):
-                geo = {**geo, **coords_geo}
-        except Exception:
-            pass
+    # 3-5. County records (POLARIS) and geocoding, independent of Zillow
+    polaris_data, geo, lat, lng = await _county_and_geo(
+        url=body.url,
+        street=zillow_data.get("address") or url_address,
+        city=zillow_data.get("city", ""),
+        state=zillow_data.get("state", "NC"),
+        zip_code=zillow_data.get("zip", ""),
+        lat=zillow_data.get("lat"),
+        lng=zillow_data.get("lng"),
+    )
+    polaris_ok = bool(polaris_data)
 
     if not zillow_ok and not polaris_ok:
         return ScrapeStatus(
@@ -278,9 +246,59 @@ async def scrape_property(
     )
 
 
+async def _county_and_geo(
+    url: str, street: str, city: str | None, state: str | None, zip_code: str | None,
+    lat: float | None, lng: float | None,
+) -> tuple[dict, dict, float | None, float | None]:
+    """Look up county records (POLARIS) and geocode. Returns (polaris, geo, lat, lng)."""
+    polaris_data: dict = {}
+    street_number, street_name_frag = zillow_scraper.parse_street_from_url(url)
+    if street_number and street_name_frag:
+        try:
+            polaris_data = await polaris_service.fetch_by_address(street_number, street_name_frag) or {}
+        except Exception:
+            logging.getLogger(__name__).warning("County lookup by address failed", exc_info=True)
+
+    lat = lat or polaris_data.get("lat")
+    lng = lng or polaris_data.get("lng")
+    geo: dict = {}
+    # Census geocoder needs city+state for accurate results
+    suffix = " ".join(filter(None, [city, state or "NC", zip_code]))
+    geocode_address = f"{street} {suffix}".strip() if street else ""
+    if geocode_address:
+        try:
+            geo = await geocoder.geocode(geocode_address) or {}
+        except Exception:
+            logging.getLogger(__name__).warning("Geocoding failed", exc_info=True)
+        lat = lat or geo.get("lat")
+        lng = lng or geo.get("lng")
+
+    if lat and lng and not polaris_data:
+        try:
+            polaris_data = await polaris_service.fetch_by_coords(lat, lng) or {}
+        except Exception:
+            logging.getLogger(__name__).warning("County lookup by coordinates failed", exc_info=True)
+
+    # Coordinate lookup is more reliable for the census tract
+    if lat and lng and not geo.get("census_tract"):
+        try:
+            coords_geo = await geocoder.census_tract_from_coords(lat, lng)
+            if coords_geo.get("census_tract"):
+                geo = {**geo, **coords_geo}
+        except Exception:
+            pass
+
+    return polaris_data, geo, lat, lng
+
+
 @router.post("/browser-import", response_model=dict)
-async def import_browser_listing(body: BrowserListingImport, db: AsyncSession = Depends(get_db)):
-    """Save user-copied listing data without requesting Zillow from the server."""
+async def import_browser_listing(
+    body: BrowserListingImport,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    """Save listing data captured in the user's browser (Zillow blocks server requests),
+    then fill in county records, geocoding and neighborhood data on the server."""
     _, zpid = zillow_scraper.extract_address_from_url(body.zillow_url)
     result = await db.execute(select(Property).where(
         (Property.zillow_url == body.zillow_url) | (Property.zpid == zpid if zpid else False)
@@ -299,11 +317,33 @@ async def import_browser_listing(body: BrowserListingImport, db: AsyncSession = 
         prop.zpid = zpid
         prop.zillow_id = zpid
     prop.data_source = "browser_import"
+    if not prop.zillow_url:
+        prop.zillow_url = body.zillow_url
+
+    # County records + geocoding. Browser-captured values win; county data only fills gaps.
+    polaris_data, geo, lat, lng = await _county_and_geo(
+        url=body.zillow_url, street=body.street or body.address, city=body.city,
+        state=body.state, zip_code=body.zip, lat=prop.lat, lng=prop.lng,
+    )
+    county = _merge_property_data({}, polaris_data, geo)
+    county.pop("address", None)
+    county.pop("state", None)
+    for field, value in county.items():
+        if value is not None and getattr(prop, field, None) is None:
+            setattr(prop, field, value)
     if prop.list_price and prop.living_area:
         prop.price_per_sqft = round(prop.list_price / prop.living_area, 2)
     await db.commit()
     await db.refresh(prop)
-    return {"id": prop.id, "address": prop.address}
+
+    census_tract = geo.get("census_tract") or prop.census_tract
+    if lat and lng and census_tract:
+        background_tasks.add_task(
+            enrichment_service.enrich_property,
+            db=db, lat=lat, lng=lng, census_tract=census_tract, address=prop.address or "",
+            state_fips=geo.get("state_fips", "37"), county_fips=geo.get("county_fips", "119"),
+        )
+    return {"id": prop.id, "address": prop.address, "county_ok": bool(polaris_data)}
 
 
 @router.post("/manual", response_model=dict)

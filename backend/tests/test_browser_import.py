@@ -1,8 +1,11 @@
 import unittest
+from unittest import mock
 import httpx
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+
+from fastapi import BackgroundTasks
 
 from database import Base, get_db
 from main import app
@@ -11,17 +14,31 @@ from routers.properties import import_browser_listing
 from schemas.property_schema import BrowserListingImport
 
 
-URL = "https://www.zillow.com/homedetails/Test-Home/6191022_zpid/"
+URL = "https://www.zillow.com/homedetails/6301-Spring-Garden-Ln-Charlotte-NC-28270/6191022_zpid/"
 
 
 class BrowserImportTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        # County/geocoder calls go to external services; stub them.
+        self.patches = [
+            mock.patch("services.polaris_service.fetch_by_address", mock.AsyncMock(return_value={
+                "parcel_id": "19101234", "assessed_value": 410000, "lat": 35.2, "lng": -80.8, "bedrooms": 9,
+            })),
+            mock.patch("services.polaris_service.fetch_by_coords", mock.AsyncMock(return_value={})),
+            mock.patch("services.geocoder.geocode", mock.AsyncMock(return_value={"census_tract": "001000"})),
+            mock.patch("services.geocoder.census_tract_from_coords", mock.AsyncMock(return_value={})),
+            mock.patch("services.enrichment_service.enrich_property", mock.AsyncMock()),
+        ]
+        for p in self.patches:
+            p.start()
         self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
 
     async def asyncTearDown(self):
+        for p in self.patches:
+            p.stop()
         await self.session.close()
         await self.engine.dispose()
 
@@ -29,7 +46,7 @@ class BrowserImportTests(unittest.IsolatedAsyncioTestCase):
         result = await import_browser_listing(BrowserListingImport(
             address="6301 Spring Garden Ln", zillow_url=URL, list_price=400000,
             bedrooms=3, photos=["https://photos.zillowstatic.com/example.jpg"], state="SC",
-        ), self.session)
+        ), BackgroundTasks(), self.session)
         prop = await self.session.get(Property, result["id"])
         prop.offer_price = 380000
         prop.is_top_option = True
@@ -38,7 +55,7 @@ class BrowserImportTests(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         updated = await import_browser_listing(BrowserListingImport(
             address=prop.address, zillow_url=URL + "?tracking=1", list_price=390000,
-        ), self.session)
+        ), BackgroundTasks(), self.session)
         self.assertEqual(updated["id"], prop.id)
         self.assertEqual(prop.list_price, 390000)
         self.assertEqual(prop.bedrooms, 3)
@@ -46,6 +63,11 @@ class BrowserImportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prop.state, "SC")
         self.assertTrue(prop.is_top_option)
         self.assertIn("example.jpg", prop.photos_json)
+        # County data fills gaps but never overrides what the browser captured
+        self.assertEqual(prop.parcel_id, "19101234")
+        self.assertEqual(prop.assessed_value, 410000)
+        self.assertEqual(prop.census_tract, "001000")
+        self.assertAlmostEqual(prop.lat, 35.2)
         self.assertEqual((await self.session.get(PropertyRating, rating.id)).overall, 5)
 
     async def test_http_import_and_validation(self):

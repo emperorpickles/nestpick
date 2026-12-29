@@ -1,5 +1,5 @@
 // This function is serialized into a bookmark URL and runs only when clicked by the user.
-function captureListing() {
+function captureListing(appOrigin: string) {
   if (!/(^|\.)zillow\.com$/.test(location.hostname) || !location.pathname.includes('/homedetails/')) {
     alert('Open a Zillow house listing first.'); return;
   }
@@ -49,11 +49,18 @@ function captureListing() {
     bathrooms: number(p.bathrooms ?? text.match(/([\d.]+)\s*(?:baths|ba)\b/i)?.[1]),
     living_area: number(p.livingArea ?? text.match(/([\d,]+)\s*sqft\b/i)?.[1]),
     year_built: number(p.yearBuilt), hoa_fee: number(p.monthlyHoaFee),
+    lot_size: number(p.lotSize ?? p.lotAreaValue), property_type: typeof p.homeType === 'string' ? p.homeType : undefined,
+    mls_number: typeof (p.mlsid ?? p.mlsId) === 'string' ? (p.mlsid ?? p.mlsId) : undefined,
     description: typeof p.description === 'string' ? p.description : undefined,
     home_status: p.homeStatus, lat: number(p.latitude), lng: number(p.longitude),
+    zestimate: number(p.zestimate), rent_zestimate: number(p.rentZestimate), days_on_market: number(p.daysOnZillow),
     photos: Array.from(new Set(images)).slice(0, 20),
   };
   const payload = JSON.stringify(data, null, 2);
+  // Preferred path: open Nestpick with the data in the URL fragment. The fragment never
+  // leaves the browser, and opening a tab isn't restricted by Zillow's page policies.
+  const opened = window.open(appOrigin + '/#nestpick-import=' + encodeURIComponent(JSON.stringify(data)), '_blank');
+  if (opened) return;
   function showCopyBox() {
     const box = document.createElement('dialog');
     box.style.cssText = 'padding:24px;border:1px solid #ccc;border-radius:12px;max-width:600px;width:90%;';
@@ -63,7 +70,13 @@ function captureListing() {
     box.append(title, area, close); document.body.append(box); box.showModal(); area.select();
   }
   if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(payload).then(() => alert('Listing copied! Paste it in Nestpick → Add House → Browser import. Review the details before saving.'), showCopyBox);
+    navigator.clipboard.writeText(payload).then(() => alert('Pop-up blocked, so the listing was copied instead. Paste it in Nestpick → Add House → Browser import.'), showCopyBox);
   } else showCopyBox();
 }
-export const listingBookmarklet = 'javascript:' + encodeURIComponent('(' + captureListing.toString() + ')();');
+
+export const IMPORT_HASH_PREFIX = '#nestpick-import=';
+
+/** Bookmarklet that sends the open Zillow listing to the Nestpick instance at `appOrigin`. */
+export function buildListingBookmarklet(appOrigin: string): string {
+  return 'javascript:' + encodeURIComponent('(' + captureListing.toString() + ')(' + JSON.stringify(appOrigin) + ');');
+}

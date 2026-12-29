@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import DashboardPage from "@/pages/DashboardPage";
 import PropertyPage from "@/pages/PropertyPage";
 import ComparisonPage from "@/pages/ComparisonPage";
+import ListingHashImport from "@/components/property/ListingHashImport";
 
 function NavItem({ to, icon: Icon, label }: { to: string; icon: typeof Home; label: string }) {
   return (
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/compare" element={<ComparisonPage />} />
         </Routes>
       </main>
+      <ListingHashImport />
     </div>
   );
 }
