@@ -8,7 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import settings
 from database import init_db
-from routers import comparison, neighborhood, properties, ratings
+from routers import comparison, neighborhood, properties, rates, ratings
 
 
 @asynccontextmanager
@@ -31,6 +31,7 @@ app.include_router(properties.router)
 app.include_router(neighborhood.router)
 app.include_router(comparison.router)
 app.include_router(ratings.router)
+app.include_router(rates.router)
 
 
 @app.get("/api/health")
