@@ -29,14 +29,14 @@ function Stars({
   readonly?: boolean;
 }) {
   return (
-    <div className="flex gap-0.5">
+    <div className="flex">
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           key={n}
           disabled={readonly}
           onClick={() => onChange?.(value === n ? null : n)}
           className={[
-            "text-lg leading-none transition-colors",
+            "text-sm sm:text-lg leading-none transition-colors px-px sm:px-0.5",
             readonly ? "cursor-default" : "cursor-pointer hover:scale-110",
             n <= (value ?? 0) ? "text-amber-400" : "text-gray-200",
           ].join(" ")}
@@ -90,14 +90,14 @@ function UserRatingColumn({
   }
 
   return (
-    <div className="flex-1 min-w-[180px]">
+    <div className="flex-1 min-w-0 sm:min-w-[180px]">
       <div className="text-center font-semibold text-gray-700 mb-3 pb-2 border-b border-gray-100">
         {label}
       </div>
       {RATING_CATEGORIES.map((cat) => (
         <div
           key={cat}
-          className="flex items-center justify-center py-2 border-b border-gray-50 last:border-0"
+          className="flex items-center justify-center h-9 border-b border-gray-50 last:border-0"
         >
           <Stars
             value={current?.[cat] ?? null}
@@ -131,9 +131,9 @@ export default function RatingTables({ propertyId }: { propertyId: number }) {
   return (
     <div className="space-y-4">
       {/* Side-by-side rating tables + average column */}
-      <div className="flex gap-4">
+      <div className="flex gap-2 sm:gap-4">
         {/* Category labels column */}
-        <div className="w-28 shrink-0">
+        <div className="w-[88px] sm:w-28 shrink-0">
           <div className="text-center font-semibold text-transparent mb-3 pb-2 border-b border-gray-100 select-none">
             {/* spacer matching header height */}
             ‌
@@ -141,7 +141,7 @@ export default function RatingTables({ propertyId }: { propertyId: number }) {
           {RATING_CATEGORIES.map((cat) => (
             <div
               key={cat}
-              className="flex items-center py-2 border-b border-gray-50 last:border-0 text-xs font-medium text-gray-500 uppercase tracking-wide"
+              className="flex items-center h-9 border-b border-gray-50 last:border-0 text-[10px] sm:text-xs font-medium text-gray-500 uppercase sm:tracking-wide"
             >
               {CATEGORY_LABELS[cat]}
             </div>
@@ -160,21 +160,25 @@ export default function RatingTables({ propertyId }: { propertyId: number }) {
         ))}
 
         {/* Average column */}
-        <div className="flex-1 min-w-[100px]">
+        <div className="shrink-0 sm:flex-1 sm:min-w-[100px]">
           <div className="text-center font-semibold text-gray-700 mb-3 pb-2 border-b border-gray-100">
-            Average
+            <span className="sm:hidden">Avg</span>
+            <span className="hidden sm:inline">Average</span>
           </div>
           {RATING_CATEGORIES.map((cat) => {
             const v = averages[cat];
             return (
               <div
                 key={cat}
-                className="flex items-center justify-center py-2 border-b border-gray-50 last:border-0"
+                className="flex items-center justify-center h-9 border-b border-gray-50 last:border-0"
               >
                 {v !== null ? (
                   <div className="flex items-center gap-1.5">
-                    <Stars value={Math.round(v)} readonly />
-                    <span className="text-xs text-gray-500 w-6">{fmtAvg(v)}</span>
+                    {/* Stars are dropped on phones so the table fits; the number stays. */}
+                    <div className="hidden sm:block">
+                      <Stars value={Math.round(v)} readonly />
+                    </div>
+                    <span className="text-xs leading-none text-gray-500 w-6 text-center">{fmtAvg(v)}</span>
                   </div>
                 ) : (
                   <span className="text-gray-300 text-sm">—</span>
@@ -187,7 +191,7 @@ export default function RatingTables({ propertyId }: { propertyId: number }) {
 
       {/* Combined score banner */}
       {combinedAvg && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 flex items-center justify-between">
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium text-amber-800">Combined Score</span>
           <div className="flex items-center gap-2">
             <Stars value={Math.round(Number(combinedAvg))} readonly />
